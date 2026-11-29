@@ -159,6 +159,78 @@ export default function Shell({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  // Mobile projects dialog: focus management, scroll lock, Escape, Tab trap.
+  useEffect(() => {
+    if (!mobileOpen) return
+    const dialog = document.querySelector<HTMLElement>('.mobile-index-dialog')
+    const opener = document.querySelector<HTMLElement>('.mobile-project-bar__projects')
+    // The bar stays interactive: it holds the toggle that closes the menu.
+    const background = Array.from(
+      document.querySelectorAll<HTMLElement>('.document-pane, .project-rail'),
+    )
+    const previous = document.activeElement as HTMLElement | null
+    document.documentElement.classList.add('mobile-menu-open')
+    // inert removes the background from the a11y tree and blocks focus/pointer.
+    background.forEach((el) => {
+      el.setAttribute('inert', '')
+      el.setAttribute('aria-hidden', 'true')
+    })
+    const closeButton = dialog?.querySelector<HTMLElement>('button')
+    closeButton?.focus()
+
+    const desktop = window.matchMedia('(min-width: 960px)')
+    const onResize = () => {
+      if (desktop.matches) setMobileOpen(false)
+    }
+    desktop.addEventListener('change', onResize)
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setMobileOpen(false)
+        return
+      }
+      if (event.key === 'Tab' && dialog) {
+        const focusable = Array.from(
+          dialog.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+        )
+        if (focusable.length === 0) return
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+        const active = document.activeElement
+        if (!dialog.contains(active)) {
+          // Focus escaped to the page behind the modal; pull it back in.
+          event.preventDefault()
+          ;(event.shiftKey ? last : first).focus()
+          return
+        }
+        if (event.shiftKey && active === first) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && active === last) {
+          event.preventDefault()
+          first.focus()
+        }
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      desktop.removeEventListener('change', onResize)
+      document.documentElement.classList.remove('mobile-menu-open')
+      background.forEach((el) => {
+        el.removeAttribute('inert')
+        el.removeAttribute('aria-hidden')
+      })
+      // On a resize to desktop the opener is display:none, so focus() is a
+      // no-op. Fall back to the pane, which is focusable via tabIndex=-1.
+      const restore = [previous, opener, paneRef.current].find(
+        (el) => el && el !== document.body && el.getClientRects().length > 0,
+      )
+      restore?.focus()
+    }
+  }, [mobileOpen])
+
   // Hash anchors scroll inside the pane, not the window.
   useEffect(() => {
     const pane = paneRef.current
@@ -194,7 +266,7 @@ export default function Shell({ children }: { children: ReactNode }) {
       <a className="portfolio-skip-link" href="#main-content">Skip to content</a>
 
       <div className="mobile-project-bar">
-        <Link className="mobile-project-bar__name" href="/">{site.name}</Link>
+        <Link className="mobile-project-bar__name" href="/" onClick={() => setMobileOpen(false)}>{site.name}</Link>
         <button
           type="button"
           className="mobile-project-bar__projects"
@@ -204,17 +276,42 @@ export default function Shell({ children }: { children: ReactNode }) {
         >
           Projects
         </button>
-        <Link className="mobile-project-bar__contact" href="/#contact">Contact ↗</Link>
-        {mobileOpen && (
-          <nav id="mobile-project-index" aria-label="Projects">
-            {railProjects.map((project) => (
-              <Link key={project.slug} href={`/project/${project.slug}`}>
-                {project.title}
-              </Link>
-            ))}
-          </nav>
-        )}
+        <Link className="mobile-project-bar__contact" href="/#contact" onClick={() => setMobileOpen(false)}>Contact ↗</Link>
       </div>
+
+      {mobileOpen && (
+        <>
+          <div
+            className="mobile-index-backdrop"
+            aria-hidden="true"
+            onClick={() => setMobileOpen(false)}
+          />
+          <div
+            id="mobile-project-index"
+            className="mobile-index-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Selected projects"
+          >
+            <div className="mobile-index-dialog__header">
+              <span>Selected projects · {railProjects.length}</span>
+              <button type="button" onClick={() => setMobileOpen(false)}>Close ×</button>
+            </div>
+            <nav className="mobile-index-dialog__links" aria-label="Selected projects">
+              {railProjects.map((project) => (
+                <Link
+                  key={project.slug}
+                  href={`/project/${project.slug}`}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <span>{project.title}</span>
+                  <span className="mobile-index-dialog__number">{project.number}</span>
+                </Link>
+              ))}
+            </nav>
+          </div>
+        </>
+      )}
 
       <aside className="project-rail" aria-label="Portfolio navigation">
         <header className="rail-masthead">

@@ -28,6 +28,22 @@
 
 :root {
   color-scheme: dark;
+  /* The reference defines these on .project-rail, which is display:none on
+     mobile. The mobile menu dialog needs them too, so declare them globally. */
+  --rail-ground: #111211;
+  --rail-row: #222321;
+  --rail-row-hover: #2a2c28;
+  --rail-row-active: #2d302a;
+  --rail-ink: #f3f2eb;
+  --rail-muted: #b0b1a9;
+  --rail-edge: rgb(243 242 235 / 8%);
+  --rail-gutter: #090a09;
+  --rail-row-radius: 14px;
+  --rail-thumb-radius: 8px;
+  --folio-ink: #f1f1ed;
+  --folio-ground: #151515;
+  --folio-blue: #244bea;
+  --folio-rule: #3c3c3c;
 }
 
 html,
@@ -44,7 +60,9 @@ body {
   overflow: hidden;
 }
 
-@media (max-width: 900px) {
+/* The reference switches to the mobile shell at 959px. Match that breakpoint
+   everywhere so the page can scroll between 900px and 959px too. */
+@media (max-width: 959px) {
   body {
     overflow: visible;
   }
@@ -65,21 +83,112 @@ body {
   color: var(--rail-muted);
 }
 
-.mobile-project-bar nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--rail-edge);
-  background: var(--rail-ground);
+/* The Projects menu is a dialog anchored below the sticky bar. The old version
+   put the nav inside the 64px bar, so it overflowed and painted over the hero. */
+
+.mobile-index-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 88;
+  background: rgba(6, 7, 6, 0.55);
 }
 
-.mobile-project-bar nav a {
+/* The bar keeps its own z-index above the backdrop so its toggle stays usable. */
+.mobile-menu-open .mobile-project-bar {
+  position: sticky;
+  z-index: 91;
+}
+
+/* Keep the page behind the open menu from scrolling. The class is on <html>,
+   so target the root element itself, not a descendant selector that can never
+   match. Shell.tsx also puts `inert` on the background containers, which
+   removes them from the a11y tree and blocks focus/pointer. */
+html.mobile-menu-open,
+html.mobile-menu-open body {
+  overflow: hidden;
+}
+
+html.mobile-menu-open body {
+  touch-action: none;
+}
+
+html.mobile-menu-open .document-pane,
+html.mobile-menu-open .project-rail {
+  pointer-events: none;
+}
+
+.mobile-index-dialog {
+  position: fixed;
+  top: 64px;
+  left: 0;
+  right: 0;
+  z-index: 89;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100vh - 64px);
+  max-height: calc(100dvh - 64px);
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--rail-ground);
+  border-bottom: 1px solid var(--rail-edge);
   color: var(--rail-ink);
+  animation: mobile-dialog-in 0.28s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+@keyframes mobile-dialog-in {
+  from { opacity: 0; translate: 0 -12px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+.mobile-index-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rail-edge);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mobile-index-dialog__header button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mobile-index-dialog__links {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+}
+
+.mobile-index-dialog__links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rail-edge);
+  color: inherit;
   text-decoration: none;
   font-size: 13px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--rail-edge);
+}
+
+.mobile-index-dialog__links a:hover {
+  color: #fff;
+}
+
+.mobile-index-dialog__number {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  opacity: 0.55;
 }
 
 /* Skills: an extended section in the same hairline aesthetic. */
@@ -719,13 +828,14 @@ body {
   border-radius: 0;
 }
 
-/* Scroll-driven reveals. This is pure CSS: no JS gating, no hydration
-   dependency, no blank page while React boots, and no flash of hidden content.
-   `animation-timeline: view()` ties progress to the element entering its
-   scroll container (the .document-pane on desktop, the window on mobile).
-   Browsers without scroll timelines simply get the animation on load.
-   Rail cards are excluded: the rAF deck writes inline opacity/transform
-   every frame, which a CSS animation would fight. */
+/* Scroll-driven reveals are desktop-only, matching the reference site. The
+   reference gates all of its section animation at min-width: 960px; on a phone
+   everything is simply visible. Running view() timelines on mobile hid whole
+   sections (jobs, skills, contact, footer) because the page scrolls in the
+   window while the elements sit inside a transformed/overflow-visible pane,
+   so their timeline never advanced. Rail cards are excluded everywhere: the
+   rAF deck writes inline opacity/transform each frame.
+   Browsers without scroll timelines get the animation on load. */
 @keyframes folio-reveal-in {
   from {
     opacity: 0;
@@ -737,16 +847,18 @@ body {
   }
 }
 
-[data-reveal]:not(.project-index__link) {
-  animation: folio-reveal-in 0.72s cubic-bezier(0.22, 0.61, 0.36, 1) both;
-  animation-delay: var(--reveal-delay, 0ms);
-}
-
-@supports (animation-timeline: view()) {
+@media (min-width: 960px) {
   [data-reveal]:not(.project-index__link) {
-    animation-timeline: view();
-    animation-range: entry 0% cover 24%;
-    animation-delay: 0ms;
+    animation: folio-reveal-in 0.72s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+    animation-delay: var(--reveal-delay, 0ms);
+  }
+
+  @supports (animation-timeline: view()) {
+    [data-reveal]:not(.project-index__link) {
+      animation-timeline: view();
+      animation-range: entry 0% cover 24%;
+      animation-delay: 0ms;
+    }
   }
 }
 
@@ -885,20 +997,123 @@ body {
   }
 }
 
-/* Mobile: the pane is not a scroller, but view() still tracks the window. */
-@media (max-width: 900px) {
-  [data-reveal]:not(.project-index__link) {
-    animation-name: folio-reveal-in-mobile;
+/* Mobile layout. No reveal animation: every section is visible immediately.
+   The reference stacks its grids at narrow widths; mirror that, and fix the
+   cramped section headings and the tall hero type. */
+@media (max-width: 959px) {
+  [data-reveal] {
+    animation: none !important;
+    opacity: 1 !important;
+    translate: none !important;
   }
-}
 
-@keyframes folio-reveal-in-mobile {
-  from {
-    opacity: 0;
-    translate: 0 18px;
+  .folio-hero h1 {
+    /* Reference mobile H1 is 44.25px at 375px. */
+    font-size: clamp(38px, 11.8vw, 60px);
+    letter-spacing: -0.05em;
+    line-height: 1.02;
+    overflow-wrap: anywhere;
   }
-  to {
-    opacity: 1;
-    translate: 0 0;
+
+  .folio-topline,
+  .folio-topline nav {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .folio-topline nav a {
+    font-size: 11px;
+  }
+
+  .folio-experience,
+  .folio-experience__heading,
+  .folio-hero__bottom,
+  .folio-personal,
+  .folio-section-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .folio-experience__heading > span,
+  .folio-section-heading > span {
+    flex: 0 0 auto;
+  }
+
+  .folio-experience__heading > span:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+  }
+
+  .folio-experience__heading h2,
+  .folio-section-heading h2 {
+    font-size: clamp(28px, 8vw, 40px);
+  }
+
+  .folio-jobs {
+    display: grid;
+    gap: 0;
+  }
+
+  .folio-education {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 20px;
+  }
+
+  .folio-personal p {
+    max-width: none;
+    font-size: 14px;
+  }
+
+  .folio-personal__mark {
+    width: 72px;
+    align-self: flex-start;
+    margin-top: 8px;
+  }
+
+  .folio-contact h2 {
+    font-size: clamp(44px, 13vw, 76px);
+  }
+
+  .folio-contact__links {
+    gap: 12px 18px;
+  }
+
+  .folio-publication-track {
+    grid-auto-columns: 86%;
+  }
+
+  .folio-skills__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .folio-skills__heading {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+  }
+
+  .folio-subpage__title {
+    font-size: clamp(32px, 9vw, 60px);
+  }
+
+  .experience-drawer__body {
+    padding: 24px 20px 48px;
+  }
+
+  .experience-drawer__highlights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .case-study__title {
+    font-size: clamp(30px, 9vw, 56px);
+  }
+
+  .case-study__shots {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

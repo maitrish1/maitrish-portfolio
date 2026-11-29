@@ -90,7 +90,10 @@ test('animations: CSS scroll reveals, stagger, hover, reduced motion', () => {
   assert.match(css, /background-color 0\.35s/)
   assert.match(css, /scroll-snap-type: none/)
   assert.match(css, /@media print/)
-  assert.match(css, /@keyframes folio-reveal-in-mobile/)
+  // Reveals are desktop-only; mobile shows everything immediately.
+  assert.match(css, /@media \(min-width: 960px\)/)
+  assert.match(mobileBlock(css), /\[data-reveal\] \{[\s\S]*?animation: none !important/)
+  assert.doesNotMatch(mobileBlock(css), /animation-timeline: view\(\)/)
   // No JS reveal class gating anywhere.
   assert.doesNotMatch(css, /\.js-ready|reveal-failsafe|is-visible|will-change/)
   const layout = read('app/layout.tsx')
@@ -102,6 +105,28 @@ test('animations: CSS scroll reveals, stagger, hover, reduced motion', () => {
     'components/experience/ExperienceList.tsx']) {
     assert.match(read(f), /data-reveal/, `${f} missing reveal hooks`)
   }
+})
+
+test('mobile responsiveness: menu, headings, no hidden content', () => {
+  const css = read('app/globals.css')
+  assert.match(css, /@media \(max-width: 959px\)/)
+  assert.match(css, /\.mobile-index-dialog \{/)
+  assert.match(css, /\.mobile-index-backdrop \{/)
+  assert.match(css, /@keyframes mobile-dialog-in/)
+  assert.match(mobileBlock(css), /\.folio-experience,\s*\n\s*\.folio-experience__heading/)
+  assert.match(mobileBlock(css), /\.folio-skills__grid \{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}/)
+  const shell = read('components/shell/Shell.tsx')
+  assert.match(shell, /role="dialog"/)
+  assert.match(shell, /aria-modal="true"/)
+  assert.match(shell, /Escape/)
+  assert.match(shell, /mobile-index-backdrop/)
+  assert.match(shell, /mobile-menu-open/)
+  assert.match(shell, /\.focus\(\)/)
+  assert.match(shell, /Tab/)
+  assert.match(css, /\.mobile-menu-open body/)
+  // The nav must be outside the 64px bar, not inside it.
+  const barBlock = shell.slice(shell.indexOf('<div className="mobile-project-bar">'), shell.indexOf('</div>', shell.indexOf('<div className="mobile-project-bar">')))
+  assert.doesNotMatch(barBlock, /<nav/)
 })
 
 test('rail deck copies the reference algorithm', () => {
@@ -241,6 +266,25 @@ const lastRule = (css, selector) => {
   assert.ok(at >= 0, `missing rule ${selector}`)
   const end = css.indexOf('}', at)
   return css.slice(at, end)
+}
+
+// Extract the mobile layout block (the one that restyles .folio-hero h1), so a
+// regex cannot be satisfied by the earlier body-overflow block or @media print.
+const mobileBlock = (css) => {
+  const start = css.lastIndexOf('@media (max-width: 959px) {')
+  assert.ok(start >= 0, 'mobile @media missing')
+  // brace-match to the end of that block
+  let depth = 0
+  let i = css.indexOf('{', start)
+  const from = i
+  for (; i < css.length; i += 1) {
+    if (css[i] === '{') depth += 1
+    else if (css[i] === '}') {
+      depth -= 1
+      if (depth === 0) return css.slice(from, i + 1)
+    }
+  }
+  assert.fail('unterminated mobile block')
 }
 
 // A selector may have a base rule plus later hover/transition rules. Gather
